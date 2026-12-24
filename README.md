@@ -6,7 +6,7 @@ CloudWatch · Linux · Git/GitHub
 ![Arquitetura da solução](architecture.png)
 
 ## O problema
-Uma plataforma de pagamentos de um cenário real de fintech, implantada na minha própria conta AWS: um app
+A plataforma de pagamentos da NovaPay, uma fintech fictícia, implantada na minha própria conta AWS: um app
 serverless (API Gateway, Lambda, DynamoDB, S3) mais um servidor legado no EC2 que paga os lojistas toda noite. Sem
 documentação, sem inventário, e o administrador anterior tinha saído. O pedido da liderança de engenharia: "Me diz o que
 a gente tem."
@@ -21,20 +21,34 @@ a gente tem."
 - Coloquei um segundo agente, independente, o `security-reviewer`, para revisar o runbook.
 
 ## Resultados
-- **6 riscos operacionais encontrados**, cada um ligado a uma linha da página de status da plataforma:
+- **5 riscos operacionais encontrados**, cada um ligado a uma linha da página de status da plataforma:
 
 | # | Risco | Evidência | Impacto |
 |---|---|---|---|
 | 1 | Disco 93% cheio (um log de debug que nunca para) | `df -h` pelo SSM | Quando enche, os pagamentos param |
-| 2 | Rotina de pagamentos agendada duas vezes | dois agendamentos em `/etc/cron.d` | Lojistas pagos duas vezes: [$ valor] em [N] noites |
-| 3 | SSH aberto para a internet com login de root, e uma página de admin antiga na porta 8081 com senha padrão | security group + configuração do `sshd` | Qualquer um pode tentar entrar, ou mudar para onde vão os pagamentos |
-| 4 | Backups parados há [N] dias, e nenhum saiu do servidor | pasta de backups + bucket de backups vazio | Não tem como recuperar os dados |
+| 2 | Rotina de pagamentos agendada duas vezes | dois agendamentos em `/etc/cron.d` | Lojistas pagos duas vezes: US$ 689,66 em 2 noites |
+| 3 | SSH aberto para a internet com login de root, e uma página de admin antiga na porta 8081 | security group + configuração do `sshd` | Qualquer um pode tentar entrar, ou mudar para onde vão os pagamentos |
+| 4 | Backups parados há 43 dias, e nenhum saiu do servidor | pasta de backups + bucket de backups vazio | Não tem como recuperar os dados |
 | 5 | A API não tem nenhum alarme | alarmes do CloudWatch | Se o checkout quebrar, ninguém é avisado |
 
 - **Runbook de incidentes:** `RUNBOOK.md`, um cartão por risco (sintoma, como confirmar, correção segura, como
   verificar, quem chamar), validado por um segundo agente de revisão de segurança, independente.
 - **Plano de correção priorizado:** `FINDINGS.md`, uma página para a liderança de engenharia, ordenado por risco, em
   termos de negócio (dinheiro, clientes, dados).
+
+### Correções de segurança aplicadas
+Depois da avaliação, corrigi 5 brechas, uma mudança de cada vez, cada uma com plano, a minha aprovação e uma conferência
+no final. Os prints abaixo são da avaliação, antes destas correções.
+
+| Brecha | Antes | Depois |
+|---|---|---|
+| SSH (porta 22) | aberto para a internet | fechado; acesso só pelo SSM |
+| Login de root no SSH | permitido | desativado |
+| Página de admin (porta 8081) | aberta para a internet | fechada; sem resposta de fora |
+| Logs da API | sem prazo de retenção | retenção de 30 dias |
+| Alarme de erro da API | não existia | criado e testado |
+
+**Ainda pendente:** o agendamento duplicado dos pagamentos continua ativo, com a correção descrita no runbook.
 
 ## Evidências
 | O que mostra | Print |
@@ -47,7 +61,7 @@ a gente tem."
 
 ## Como funciona
 1. A plataforma roda na minha conta AWS (uma stack do CloudFormation).
-2. O agente tem a identidade dele na AWS, limitada e somente leitura.
+2. O agente tem a identidade dele na AWS, limitada, e só leu durante a avaliação.
 3. Eu passo a avaliação para o agente `infra-engineer`, reviso o plano e aprovo.
 4. Eu reviso o inventário, o runbook e os achados, e faço o commit.
 
